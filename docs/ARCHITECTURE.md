@@ -24,8 +24,9 @@ Data flows one way. The database is the only shared state; the website and the M
 | Path | What |
 | --- | --- |
 | `app/` | Next.js pages and routes: search page, listing page, `/api/search`, `/badge/...svg`, `/mcp` |
-| `lib/` | Shared code: `db`, `apimarket` (gateway client), `parse` (product page → rows), `search`, `health` |
-| `scripts/` | Jobs run by GitHub Actions: `crawl`, `embed`, `probe`, `eval` |
+| `lib/` | Shared code: `db`, `apimarket` (gateway client and embeddings), `parse` (product page → rows), `save`, `search`, `filters`, `health` |
+| `scripts/` | Jobs run by GitHub Actions: `migrate`, `crawl`, `embed`, `probe`; plus `eval` for search quality |
+| `test/` | Unit tests, and database tests that run when `TEST_DATABASE_URL` is set |
 | `db/schema.sql` | Tables, indexes and health views |
 | `eval/queries.json` | Labelled queries for measuring search quality |
 | `.github/workflows/` | `jobs.yml` (crawl, embed, probe on a schedule), `ci.yml` (typecheck and tests) |
@@ -64,7 +65,7 @@ Embeddings come from the Text2Embed API on API.market (`/v1/embeddings`, 384 dim
 | Activity | every listing | calls grew in the last 7 days | no growth for 7 to 30 days | no growth for 30+ days |
 | Probe | listings in `probe_targets` | 99%+ ok over 7 days | 95 to 99% | under 95% |
 
-A listing without probes says "activity only". Thresholds are starting guesses.
+A listing without probes says "activity only". With fewer than two daily snapshots and no probes, the light is grey: not enough data yet. Thresholds are starting guesses.
 
 ## Configuration
 
@@ -72,4 +73,4 @@ A listing without probes says "activity only". Thresholds are starting guesses.
 | --- | --- |
 | `DATABASE_URL` | everything |
 | `API_MARKET_KEY` | embedder, search, prober |
-| `PROBE_DAILY_CALL_CAP` | prober (default 200 calls a day, about $5 a month at typical prices) |
+| `PROBE_MONTHLY_BUDGET_USD` | prober: stops when this month's probe spend would pass it (default 5) |

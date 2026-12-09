@@ -1,0 +1,48 @@
+name: jobs
+
+on:
+  schedule:
+    - cron: '0 2 * * *'   # crawl + embed, nightly 02:00 UTC
+    - cron: '15 * * * *'  # probe, hourly
+  workflow_dispatch:
+    inputs:
+      job:
+        description: 'crawl (also embeds) or probe'
+        required: true
+        default: crawl
+
+concurrency:
+  group: jobs-${{ github.event.schedule || inputs.job }}
+  cancel-in-progress: false
+
+jobs:
+  crawl:
+    if: github.event.schedule == '0 2 * * *' || inputs.job == 'crawl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      API_MARKET_KEY: ${{ secrets.API_MARKET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run db:migrate
+      - run: npm run crawl
+      - run: npm run embed
+
+  probe:
+    if: github.event.schedule == '15 * * * *' || inputs.job == 'probe'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      API_MARKET_KEY: ${{ secrets.API_MARKET_KEY }}
+      PROBE_MONTHLY_BUDGET_USD: '5'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - run: npm run probe

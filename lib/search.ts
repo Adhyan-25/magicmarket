@@ -24,6 +24,24 @@ export function priceSummary(plans: PlanRow[]): string {
   return parts.join(' · ') || 'see listing';
 }
 
+// Cached query embedding. Past EMBED_DAILY_CAP paid calls a day it returns null (full-text only),
+// so a busy or abused public endpoint cannot drain the API.market wallet.
+export async function queryVector(query: string): Promise<string | null> {
+  const key = query.trim().toLowerCase().replace(/\s+/g, ' ');
+  const [hit] = await sql<{ v: string }[]>`select embedding::text as v from query_cache where q = ${key}`;
+  if (hit) return hit.v;
+  const cap = Number(process.env.EMBED_DAILY_CAP ?? 2000);
+  const [used] = await sql<{ calls: number }[]>`
+    insert into embed_usage (day, calls) values (current_date, 1)
+    on conflict (day) do update set calls = embed_usage.calls + 1
+    where embed_usage.calls < ${cap}
+    returning calls`;
+  if (!used) return null;
+  const v = toVector((await embed([key]))[0]);
+  await sql`insert into query_cache (q, embedding) values (${key}, ${v}::vector) on conflict (q) do nothing`;
+  return v;
+}
+
 // Hybrid search: full-text and vector candidates (top 50 each) merged by reciprocal rank fusion,
 // then nudged by usage, rating and health. Falls back to full-text alone if embedding fails.
 export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
@@ -31,7 +49,7 @@ export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
   if (!query) return [];
   let vec: string | null = null;
   try {
-    vec = toVector((await embed([query]))[0]);
+    vec = await queryVector(query);
   } catch (e) {
     console.warn(`search: embedding unavailable, using full-text only: ${(e as Error).message}`);
   }

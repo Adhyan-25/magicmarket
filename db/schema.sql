@@ -74,6 +74,18 @@ create table if not exists probes (
 create index if not exists probes_target_at on probes (target_id, at desc);
 
 -- Health per listing. Thresholds mirror docs/ARCHITECTURE.md.
+-- Public search spends the API.market key, so query embeddings are cached and capped per day.
+create table if not exists query_cache (
+  q text primary key,
+  embedding vector(384) not null,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists embed_usage (
+  day date primary key,
+  calls int not null default 0
+);
+
 create or replace view listing_health as
 with act as (
   select listing_id,

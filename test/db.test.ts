@@ -12,7 +12,7 @@ if (url) {
 
 const { sql } = await import('../lib/db.ts');
 const { saveListing } = await import('../lib/save.ts');
-const { search, getListing, related } = await import('../lib/search.ts');
+const { search, getListing, related, queryVector } = await import('../lib/search.ts');
 
 const listing = (id: string, title: string, description: string, total_calls: number) => {
   const [workspace, slug] = id.split('/');
@@ -69,4 +69,16 @@ test('saving again replaces plans and keeps one snapshot per day', { skip }, asy
 test('related lists most-used listings, skipping red ones and the listing itself', { skip }, async () => {
   assert.deepEqual((await related({ limit: 5 })).map((h) => h.id), ['free/flights', 'paid/faceswap']);
   assert.deepEqual((await related({ categories: ['test'], exclude: 'free/flights' })).map((h) => h.id), ['paid/faceswap']);
+});
+
+test('query embeddings come from the cache, and stop at the daily cap', { skip }, async () => {
+  const v = `[${Array(384).fill(0.1).join(',')}]`;
+  await sql`insert into query_cache (q, embedding) values ('flight status', ${v}::vector)`;
+  assert.ok(await queryVector('  Flight   STATUS '), 'normalised query hits the cache');
+  process.env.EMBED_DAILY_CAP = '0';
+  try {
+    assert.equal(await queryVector('something new'), null, 'cap reached: no paid call');
+  } finally {
+    delete process.env.EMBED_DAILY_CAP;
+  }
 });

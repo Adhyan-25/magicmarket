@@ -74,3 +74,4 @@ A listing without probes says "activity only". With fewer than two daily snapsho
 | `DATABASE_URL` | everything |
 | `API_MARKET_KEY` | embedder, search, prober |
 | `PROBE_MONTHLY_BUDGET_USD` | prober: stops when this month's probe spend would pass it (default 5) |
+| `EMBED_DAILY_CAP` | search: paid query embeddings per day before falling back to full-text (default 2000, about $1). Repeat queries are served from `query_cache` for free |

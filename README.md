@@ -4,6 +4,56 @@ Find the right API on [API.market](https://api.market) by describing what you wa
 
 Unofficial prototype, not affiliated with API.market.
 
+[![Live demo](https://img.shields.io/badge/live-magicmarket--app.vercel.app-5f9a6e?style=flat)](https://magicmarket-app.vercel.app)
+[![CI](https://github.com/anshika-sharma-ya/magicmarket/actions/workflows/ci.yml/badge.svg)](https://github.com/anshika-sharma-ya/magicmarket/actions/workflows/ci.yml)
+![Next.js](https://img.shields.io/badge/Next.js-16-black?logo=next.js)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![Postgres](https://img.shields.io/badge/Postgres-pgvector-4169e1?logo=postgresql&logoColor=white)
+![MCP](https://img.shields.io/badge/MCP-server-f26b3a)
+[![Stars](https://img.shields.io/github/stars/anshika-sharma-ya/magicmarket?style=flat)](https://github.com/anshika-sharma-ya/magicmarket/stargazers)
+
+## Preview
+
+**Try it live: [magicmarket-app.vercel.app](https://magicmarket-app.vercel.app)**
+
+[![Searching "convert a word document to pdf" on MagicMarket](docs/screenshots/search.png)](https://magicmarket-app.vercel.app/?q=convert+a+word+document+to+pdf)
+
+<p align="center"><img src="docs/screenshots/mobile.png" alt="The same search on a phone" width="280"></p>
+
+<sub>Real results from the live site for "convert a word document to pdf" (crawled 2026-12-09). Health lights read "Not enough data yet" until two daily snapshots exist.</sub>
+
+The same search from an AI agent:
+
+```bash
+claude mcp add magicmarket --transport http https://magicmarket-app.vercel.app/mcp
+# then ask: "find me a free API that converts Word files to PDF"
+```
+
+## At a glance
+
+| | |
+| --- | --- |
+| Catalog | Every product page in API.market's sitemap (about 2,400 listings), crawled nightly |
+| Search | Hybrid: Postgres full-text + pgvector (384-dim embeddings), merged with reciprocal rank fusion |
+| Filters | Free tier only, max price per call, category |
+| Agent tools | 2 MCP tools: `find_api`, `get_api` |
+| Health signals | 3: API.market status page (hourly, free), paid probes (hourly, budget-capped), call growth (daily) |
+| Search quality | 30 labelled queries in `eval/queries.json`, run with `npm run eval` |
+| Tests | 13 (6 unit, 7 database tests that run with `TEST_DATABASE_URL`) |
+| Cost guards | Query embeddings capped at 2,000/day (`EMBED_DAILY_CAP`), probes stop at $5/month (`PROBE_MONTHLY_BUDGET_USD`) |
+
+## Why it works better than the marketplace's own search
+
+| | Keyword search on a marketplace | MagicMarket |
+| --- | --- | --- |
+| Query | You need the right words ("docx2pdf") | Describe the job in plain English; vectors catch the meaning, full-text catches exact names |
+| Ranking | Match only | Relevance, then small boosts for usage (log of calls), rating and health. Red health is pushed down, never hidden |
+| Price | Open each listing to compare plans | One comparable line per result: free calls, cheapest per-call price, cheapest monthly plan |
+| Is it alive? | Not shown | A health light per listing, from live status checks, probes or call growth, with a badge you can embed |
+| For AI agents | Scrape the site | A remote MCP server; the website and `/mcp` call the same `search()` function |
+| When things fail | Search breaks | If the embedding call fails or the daily cap is hit, search falls back to full-text instead of erroring |
+| Data care | Varies | Respects `robots.txt` and `Crawl-delay: 1`; never stores the revenue figure that listing pages expose |
+
 How it is built: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Run it locally

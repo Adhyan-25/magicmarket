@@ -48,6 +48,8 @@ Data flows one way. The database is the only shared state; the website and the M
 | `activity_snapshots` | listing per day: total calls, subscribers |
 | `probe_targets` | endpoint we call to check health |
 | `probes` | one probe run: status, latency, ok |
+| `status_monitors` | API.market's own uptime monitors: 24h uptime, last status |
+| `query_cache`, `embed_usage` | cached query embeddings and paid embedding calls per day |
 
 ## Search
 
@@ -63,9 +65,10 @@ Embeddings come from the Text2Embed API on API.market (`/v1/embeddings`, 384 dim
 | Signal | Covers | Green | Amber | Red |
 | --- | --- | --- | --- | --- |
 | Activity | every listing | calls grew in the last 7 days | no growth for 7 to 30 days | no growth for 30+ days |
+| Status page | listings API.market monitors itself on status.api.market | passing, 99%+ up over 24h | 95 to 99% | down now, or under 95% |
 | Probe | listings in `probe_targets` | 99%+ ok over 7 days | 95 to 99% | under 95% |
 
-A listing without probes says "activity only". With fewer than two daily snapshots and no probes, the light is grey: not enough data yet. Thresholds are starting guesses.
+The status page is checked first, then probes, then activity. A passing status monitor turns the light green even when calls are flat, because it is a live check. A listing without probes or a monitor says "activity only". With fewer than two daily snapshots and no probes, the light is grey: not enough data yet. Thresholds are starting guesses.
 
 ## Configuration
 

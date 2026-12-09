@@ -135,7 +135,7 @@ export async function getListing(id: string) {
     select l.id, l.title, l.workspace, l.description, l.categories, l.tags, l.rating, l.review_count,
            l.total_calls, l.subscribers, l.crawled_at,
            coalesce(h.light, 'unknown') as light, coalesce(h.activity_only, true) as activity_only,
-           h.last_growth, h.probe_runs, h.success_rate, h.median_ms
+           h.last_growth, h.probe_runs, h.success_rate, h.median_ms, h.status_up_24h
     from listings l left join listing_health h on h.listing_id = l.id
     where l.id = ${id}`;
   if (!l) return null;
@@ -150,6 +150,7 @@ export async function getListing(id: string) {
     crawled_at: l.crawled_at as Date, light: l.light as Light, activity_only: l.activity_only as boolean,
     last_growth: l.last_growth as Date | null, probe_runs: l.probe_runs as number | null,
     success_rate: l.success_rate as number | null, median_ms: l.median_ms as number | null,
+    status_up_24h: l.status_up_24h == null ? null : Number(l.status_up_24h),
     plans: [...plans], endpoints: [...endpoints], price: priceSummary([...plans]), url: listingUrl(id),
   };
 }

@@ -82,3 +82,16 @@ test('query embeddings come from the cache, and stop at the daily cap', { skip }
     delete process.env.EMBED_DAILY_CAP;
   }
 });
+
+test('API.market status monitors drive the light: down is red, passing is green', { skip }, async () => {
+  await sql`insert into status_monitors (monitor_id, name, up_24h, last_status) values
+    (1, '/paid/stale/v1/track', 1, 1), (2, 'faceswap', 1, 0)`;
+  try {
+    const lights = Object.fromEntries((await sql<{ listing_id: string; light: string }[]>`
+      select listing_id, light from listing_health`).map((r) => [r.listing_id, r.light]));
+    assert.equal(lights['paid/stale'], 'green', 'passing monitor overrides 40 quiet days');
+    assert.equal(lights['paid/faceswap'], 'red', 'bare-slug monitor that is down');
+  } finally {
+    await sql`delete from status_monitors`;
+  }
+});

@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       job:
-        description: 'crawl (also embeds) or probe'
+        description: 'crawl (also embeds) or probe (also reads the status page)'
         required: true
         default: crawl
 
@@ -45,4 +45,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22, cache: npm }
       - run: npm ci
+      - run: npm run status
+        continue-on-error: true  # a status page outage must not stop the probes
       - run: npm run probe

@@ -12,6 +12,7 @@
     "crawl": "tsx scripts/crawl.ts",
     "embed": "tsx scripts/embed.ts",
     "probe": "tsx scripts/probe.ts",
+    "status": "tsx scripts/status.ts",
     "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {

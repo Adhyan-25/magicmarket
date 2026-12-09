@@ -53,6 +53,8 @@ export default async function ListingPage({ params }: { params: Promise<{ worksp
               <dt>Last growth in calls</dt><dd>{day(l.last_growth)}</dd>
               <dt>Probes, 7 days</dt>
               <dd>{l.probe_runs ? `${l.probe_runs} runs, ${(Number(l.success_rate) * 100).toFixed(1)}% ok, median ${Math.round(Number(l.median_ms))} ms` : 'not probed'}</dd>
+              <dt>API.market uptime, 24h</dt>
+              <dd>{l.status_up_24h == null ? 'not monitored' : `${(l.status_up_24h * 100).toFixed(1)}%`}</dd>
               <dt>Last crawled</dt><dd>{day(l.crawled_at)}</dd>
             </dl>
             <p className="quiet" style={{ margin: 0 }}>Embed the badge: <code>{`![health](https://<your-domain>${badge})`}</code></p>

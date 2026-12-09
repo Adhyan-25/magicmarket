@@ -86,7 +86,18 @@ create table if not exists embed_usage (
   calls int not null default 0
 );
 
-create or replace view listing_health as
+-- API.market's own uptime monitors (status.api.market), refreshed hourly by scripts/status.ts.
+create table if not exists status_monitors (
+  monitor_id int primary key,
+  name text not null,
+  up_24h numeric,
+  last_status int,
+  last_at timestamptz,
+  seen_at timestamptz not null default now()
+);
+
+drop view if exists listing_health;
+create view listing_health as
 with act as (
   select listing_id,
          coalesce(max(day) filter (where grew), min(day)) as last_growth,  -- never grew: count from first sight
@@ -106,21 +117,37 @@ pr as (
   from probes p join probe_targets t on t.id = p.target_id
   where p.at > now() - interval '7 days'
   group by t.listing_id
+),
+-- shortcut: monitor names look like "/workspace/api-prefix/path" or a bare slug; matched by
+-- workspace/slug or slug alone. Add a mapping table if a monitor lands on the wrong listing.
+km as (
+  select l.id as listing_id, min(m.up_24h) as up_24h, bool_or(m.last_status = 0) as down
+  from status_monitors m
+  join listings l on l.id = split_part(ltrim(m.name, '/'), '/', 1) || '/' || split_part(ltrim(m.name, '/'), '/', 2)
+                  or (position('/' in m.name) = 0 and l.slug = m.name)
+  group by l.id
 )
 select l.id as listing_id,
        act.last_growth,
        pr.runs as probe_runs,
        pr.success_rate,
        pr.median_ms,
+       km.up_24h as status_up_24h,
        case
+         when km.down then 'red'
+         when km.up_24h < 0.95 then 'red'
+         when km.up_24h < 0.99 then 'amber'
          when pr.runs > 0 and pr.success_rate < 0.95 then 'red'
          when pr.runs > 0 and pr.success_rate < 0.99 then 'amber'
+         -- a live uptime monitor that is passing beats activity guesses
+         when km.listing_id is not null then 'green'
          when coalesce(pr.runs, 0) = 0 and coalesce(act.days, 0) < 2 then 'unknown'
          when act.last_growth < current_date - 30 then 'red'
          when act.last_growth < current_date - 7 then 'amber'
          else 'green'
        end as light,
-       coalesce(pr.runs, 0) = 0 as activity_only
+       coalesce(pr.runs, 0) = 0 and km.listing_id is null as activity_only
 from listings l
 left join act on act.listing_id = l.id
-left join pr on pr.listing_id = l.id;
+left join pr on pr.listing_id = l.id
+left join km on km.listing_id = l.id;

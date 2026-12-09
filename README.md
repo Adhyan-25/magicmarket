@@ -39,6 +39,9 @@ For example, in Claude Code: `claude mcp add magicmarket --transport http https:
 
 ## Health probes
 
+API.market's own status page (status.api.market) is read hourly for free by `npm run status`, so the listings it monitors get a live light with no key and no spend.
+
+
 Probes make real paid calls, so targets are added by hand after checking the URL works in the API.market playground:
 
 ```sql

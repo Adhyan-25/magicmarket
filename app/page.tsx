@@ -1,4 +1,4 @@
-import { search, related, type Hit } from '@/lib/search.ts';
+import { search, related, topCategories, type Hit } from '@/lib/search.ts';
 import { parseFilters } from '@/lib/filters.ts';
 import { Cover, CardRow, LightTag, SearchBox, Stars, plain } from './ui.tsx';
 
@@ -10,10 +10,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const filters = parseFilters(params);
   let hits: Hit[] = [];
   let popular: Hit[] = [];
+  let categories: string[] = [];
   let error = '';
   try {
+    categories = await topCategories();
     if (q) hits = await search(q, filters);
-    else popular = await related({ limit: 10 });
+    else popular = await related({ categories: filters.category ? [filters.category] : [], limit: 10 });
   } catch (e) {
     console.error(e);
     error = 'Search is unavailable right now. Please try again in a minute.';
@@ -35,6 +37,12 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
             <div className="filters">
               <label><input type="checkbox" name="free" value="1" defaultChecked={filters.freeOnly} /> Free tier only</label>
               <label>Max $ per call <input type="number" name="max" step="0.0001" min="0" defaultValue={params.max ?? ''} /></label>
+              <label>Category{' '}
+                <select name="category" defaultValue={filters.category ?? ''}>
+                  <option value="">Any</option>
+                  {categories.map((c) => <option key={c} value={c}>{c.replace(/-/g, ' ')}</option>)}
+                </select>
+              </label>
             </div>
           </form>
         </div>
@@ -73,7 +81,9 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
         </>
       )}
 
-      {!q && <CardRow title="Most used APIs" hits={popular} />}
+      {!q && !error && (
+        <CardRow title={filters.category ? `Most used in ${filters.category.replace(/-/g, ' ')}` : 'Most used APIs'} hits={popular} />
+      )}
     </>
   );
 }

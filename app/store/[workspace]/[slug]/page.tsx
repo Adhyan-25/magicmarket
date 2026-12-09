@@ -32,7 +32,9 @@ export default async function ListingPage({ params }: { params: Promise<{ worksp
             <dt>Health</dt><dd><LightTag light={l.light} activityOnly={l.activity_only} /></dd>
             <dt>Calls</dt><dd>{l.total_calls.toLocaleString('en-US')}</dd>
             <dt>Subscribers</dt><dd>{l.subscribers.toLocaleString('en-US')}</dd>
-            <dt>Categories</dt><dd>{l.categories.join(', ').replace(/-/g, ' ') || '-'}</dd>
+            <dt>Categories</dt><dd>{l.categories.length ? l.categories.map((c, i) => (
+              <span key={c}>{i > 0 && ', '}<a href={`/?category=${encodeURIComponent(c)}`}>{c.replace(/-/g, ' ')}</a></span>
+            )) : '-'}</dd>
             <dt>Endpoints</dt><dd>{l.endpoints.length}</dd>
           </dl>
           <h2 className="section-title">Description</h2>

@@ -130,6 +130,13 @@ export async function related({ categories = [], exclude = '', limit = 4 }: { ca
   return rows.map(toHit);
 }
 
+// Categories for the filter menu, most used first.
+export async function topCategories(limit = 40): Promise<string[]> {
+  const rows = await sql<{ c: string }[]>`
+    select c from listings, unnest(categories) c group by c order by count(*) desc, c limit ${limit}`;
+  return rows.map((r) => r.c);
+}
+
 export async function getListing(id: string) {
   const [l] = await sql`
     select l.id, l.title, l.workspace, l.description, l.categories, l.tags, l.rating, l.review_count,

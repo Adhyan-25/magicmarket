@@ -1,0 +1,111 @@
+-- Idempotent: scripts/migrate.ts runs this file on every deploy.
+create extension if not exists vector;
+
+create table if not exists listings (
+  id           text primary key,            -- "<workspace>/<product>", same as the api.market URL path
+  workspace    text not null,
+  slug         text not null,
+  title        text not null,
+  description  text not null default '',
+  categories   text[] not null default '{}',
+  tags         text[] not null default '{}',
+  rating       real,
+  review_count int not null default 0,
+  total_calls  bigint not null default 0,
+  subscribers  int not null default 0,
+  text_hash    text not null,
+  embedded_hash text,                       -- text_hash when the embedding was made
+  embedding    vector(384),
+  search_tsv   tsvector generated always as (
+    setweight(to_tsvector('english', title), 'A') ||
+    setweight(to_tsvector('english', array_to_string(tags, ' ') || ' ' || array_to_string(categories, ' ')), 'B') ||
+    setweight(to_tsvector('english', description), 'C')
+  ) stored,
+  crawled_at   timestamptz not null default now()
+);
+create index if not exists listings_tsv on listings using gin (search_tsv);
+create index if not exists listings_embedding on listings using hnsw (embedding vector_cosine_ops);
+
+create table if not exists endpoints (
+  listing_id text not null references listings(id) on delete cascade,
+  method     text not null,
+  path       text not null,
+  primary key (listing_id, method, path)
+);
+
+create table if not exists plans (
+  listing_id     text not null references listings(id) on delete cascade,
+  name           text not null,
+  monthly_usd    numeric not null default 0,
+  included_calls bigint not null default 0,
+  per_call_usd   numeric,                   -- price of each call past the included ones; null = hard limit
+  primary key (listing_id, name)
+);
+
+create table if not exists activity_snapshots (
+  listing_id  text not null references listings(id) on delete cascade,
+  day         date not null default current_date,
+  total_calls bigint not null,
+  subscribers int not null,
+  primary key (listing_id, day)
+);
+
+create table if not exists probe_targets (
+  id         serial primary key,
+  listing_id text not null references listings(id) on delete cascade,
+  method     text not null default 'GET',
+  url        text not null,                 -- full gateway URL, checked by hand in the API playground first
+  body       jsonb,
+  cost_usd   numeric not null default 0,    -- what one call costs us; 0 on a free plan
+  enabled    boolean not null default true
+);
+
+create table if not exists probes (
+  target_id  int not null references probe_targets(id) on delete cascade,
+  at         timestamptz not null default now(),
+  status     int,
+  latency_ms int,
+  ok         boolean not null,
+  error      text
+);
+create index if not exists probes_target_at on probes (target_id, at desc);
+
+-- Health per listing. Thresholds mirror docs/ARCHITECTURE.md.
+create or replace view listing_health as
+with act as (
+  select listing_id,
+         coalesce(max(day) filter (where grew), min(day)) as last_growth,  -- never grew: count from first sight
+         count(*) as days
+  from (
+    select listing_id, day,
+           total_calls > lag(total_calls) over (partition by listing_id order by day) as grew
+    from activity_snapshots
+  ) s
+  group by listing_id
+),
+pr as (
+  select t.listing_id,
+         count(*) as runs,
+         avg(p.ok::int) as success_rate,
+         percentile_cont(0.5) within group (order by p.latency_ms) as median_ms
+  from probes p join probe_targets t on t.id = p.target_id
+  where p.at > now() - interval '7 days'
+  group by t.listing_id
+)
+select l.id as listing_id,
+       act.last_growth,
+       pr.runs as probe_runs,
+       pr.success_rate,
+       pr.median_ms,
+       case
+         when pr.runs > 0 and pr.success_rate < 0.95 then 'red'
+         when pr.runs > 0 and pr.success_rate < 0.99 then 'amber'
+         when coalesce(pr.runs, 0) = 0 and coalesce(act.days, 0) < 2 then 'unknown'
+         when act.last_growth < current_date - 30 then 'red'
+         when act.last_growth < current_date - 7 then 'amber'
+         else 'green'
+       end as light,
+       coalesce(pr.runs, 0) = 0 as activity_only
+from listings l
+left join act on act.listing_id = l.id
+left join pr on pr.listing_id = l.id;

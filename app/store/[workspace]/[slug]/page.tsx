@@ -1,55 +1,92 @@
 import { notFound } from 'next/navigation';
-import { getListing } from '@/lib/search.ts';
+import { getListing, related } from '@/lib/search.ts';
 import { LIGHT_LABEL } from '@/lib/health.ts';
+import { Cover, CardRow, LightTag, Stars } from '../../../ui.tsx';
 
 export const dynamic = 'force-dynamic';
+
+const day = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : 'not seen yet');
 
 export default async function ListingPage({ params }: { params: Promise<{ workspace: string; slug: string }> }) {
   const { workspace, slug } = await params;
   const l = await getListing(`${workspace}/${slug}`);
   if (!l) notFound();
+  const recommended = await related({ categories: l.categories, exclude: l.id, limit: 4 });
   const badge = `/badge/${l.id}`;
 
   return (
     <>
-      <p className="quiet"><a href="/">Search</a> / {l.workspace}</p>
-      <h1>{l.title}</h1>
-      <div className="meta">
-        <span className={`light ${l.light}`}>● {LIGHT_LABEL[l.light]}</span>
-        <span>{l.price}</span>
-        <span>{l.total_calls.toLocaleString('en-US')} calls</span>
-        <span>{l.subscribers.toLocaleString('en-US')} subscribers</span>
-        {l.rating != null && l.review_count > 0 && <span>★ {l.rating.toFixed(1)} ({l.review_count})</span>}
+      <a href="/" className="back" aria-label="Back to search">←</a>
+      <section className="product">
+        <Cover id={l.id} title={l.title} category={l.categories[0]} big />
+        <div>
+          <div className="product-head">
+            <div>
+              <h1>{l.title}</h1>
+              <Stars rating={l.rating} count={l.review_count} />
+            </div>
+            <span className="price-box">{l.price}</span>
+          </div>
+          <dl className="specs">
+            <dt>Seller</dt><dd>{l.workspace}</dd>
+            <dt>Health</dt><dd><LightTag light={l.light} activityOnly={l.activity_only} /></dd>
+            <dt>Calls</dt><dd>{l.total_calls.toLocaleString('en-US')}</dd>
+            <dt>Subscribers</dt><dd>{l.subscribers.toLocaleString('en-US')}</dd>
+            <dt>Categories</dt><dd>{l.categories.join(', ').replace(/-/g, ' ') || '-'}</dd>
+            <dt>Endpoints</dt><dd>{l.endpoints.length}</dd>
+          </dl>
+          <h2 className="section-title">Description</h2>
+          <div className="desc">{l.description}</div>
+          <div className="actions">
+            <a className="btn" href={l.url}>Open on API.market</a>
+            <img src={badge} alt={`Health: ${LIGHT_LABEL[l.light]}`} />
+          </div>
+        </div>
+      </section>
+
+      <div className="two">
+        <section>
+          <h2 className="section-title">Health</h2>
+          <div className="panel">
+            <dl className="specs">
+              <dt>Light</dt><dd><LightTag light={l.light} activityOnly={l.activity_only} /></dd>
+              <dt>Last growth in calls</dt><dd>{day(l.last_growth)}</dd>
+              <dt>Probes, 7 days</dt>
+              <dd>{l.probe_runs ? `${l.probe_runs} runs, ${(Number(l.success_rate) * 100).toFixed(1)}% ok, median ${Math.round(Number(l.median_ms))} ms` : 'not probed'}</dd>
+              <dt>Last crawled</dt><dd>{day(l.crawled_at)}</dd>
+            </dl>
+            <p className="quiet" style={{ margin: 0 }}>Embed the badge: <code>{`![health](https://<your-domain>${badge})`}</code></p>
+          </div>
+        </section>
+        <section>
+          <h2 className="section-title">Plans</h2>
+          <div className="panel">
+            <table>
+              <thead><tr><th>Plan</th><th>Month</th><th>Included</th><th>Extra call</th></tr></thead>
+              <tbody>
+                {l.plans.map((p) => (
+                  <tr key={p.name}>
+                    <td>{p.name}</td><td>${Number(p.monthly_usd)}</td>
+                    <td>{Number(p.included_calls).toLocaleString('en-US')}</td>
+                    <td>{p.per_call_usd == null ? 'hard limit' : `$${Number(p.per_call_usd)}`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
       </div>
-      <p><a href={l.url}>Open on API.market →</a></p>
-      <p style={{ whiteSpace: 'pre-line' }}>{l.description}</p>
 
-      <h2>Health</h2>
-      <table>
-        <tbody>
-          <tr><th>Last growth in calls</th><td>{l.last_growth ? new Date(l.last_growth).toISOString().slice(0, 10) : 'not seen yet'}</td></tr>
-          <tr><th>Probes, last 7 days</th><td>{l.probe_runs ? `${l.probe_runs} runs, ${(Number(l.success_rate) * 100).toFixed(1)}% ok, median ${Math.round(Number(l.median_ms))} ms` : 'not probed (activity only)'}</td></tr>
-          <tr><th>Last crawled</th><td>{new Date(l.crawled_at).toISOString().slice(0, 16).replace('T', ' ')} UTC</td></tr>
-        </tbody>
-      </table>
-      <p className="quiet">Badge: <img src={badge} alt={`Health: ${LIGHT_LABEL[l.light]}`} style={{ verticalAlign: 'middle' }} /> <code>{`![health](https://<your-domain>${badge})`}</code></p>
+      <h2 className="section-title">Endpoints ({l.endpoints.length})</h2>
+      <div className="panel">
+        <table>
+          <tbody>
+            {l.endpoints.map((e) => <tr key={`${e.method} ${e.path}`}><td style={{ width: 70 }}><code>{e.method}</code></td><td><code>{e.path}</code></td></tr>)}
+          </tbody>
+        </table>
+      </div>
 
-      <h2>Plans</h2>
-      <table>
-        <thead><tr><th>Plan</th><th>Per month</th><th>Included calls</th><th>Per extra call</th></tr></thead>
-        <tbody>
-          {l.plans.map((p) => (
-            <tr key={p.name}><td>{p.name}</td><td>${Number(p.monthly_usd)}</td><td>{Number(p.included_calls).toLocaleString('en-US')}</td><td>{p.per_call_usd == null ? 'hard limit' : `$${Number(p.per_call_usd)}`}</td></tr>
-          ))}
-        </tbody>
-      </table>
-
-      <h2>Endpoints ({l.endpoints.length})</h2>
-      <table>
-        <tbody>
-          {l.endpoints.map((e) => <tr key={`${e.method} ${e.path}`}><td><code>{e.method}</code></td><td><code>{e.path}</code></td></tr>)}
-        </tbody>
-      </table>
+      <CardRow title="Recommended" hits={recommended} />
     </>
   );
 }

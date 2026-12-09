@@ -1,6 +1,6 @@
-import { search, type Hit } from '@/lib/search.ts';
-import { LIGHT_LABEL } from '@/lib/health.ts';
+import { search, related, type Hit } from '@/lib/search.ts';
 import { parseFilters } from '@/lib/filters.ts';
+import { Cover, CardRow, LightTag, SearchBox, Stars, plain } from './ui.tsx';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,48 +9,71 @@ export default async function Home({ searchParams }: { searchParams: Promise<Rec
   const q = params.q?.trim() ?? '';
   const filters = parseFilters(params);
   let hits: Hit[] = [];
+  let popular: Hit[] = [];
   let error = '';
-  if (q) {
-    try {
-      hits = await search(q, filters);
-    } catch (e) {
-      console.error(e);
-      error = 'Search is unavailable right now. Please try again in a minute.';
-    }
+  try {
+    if (q) hits = await search(q, filters);
+    else popular = await related({ limit: 10 });
+  } catch (e) {
+    console.error(e);
+    error = 'Search is unavailable right now. Please try again in a minute.';
   }
 
   return (
     <>
-      <h1>Find the right API in plain English</h1>
-      <p className="quiet">Describe what you want to do. Results come from API.market, ranked by relevance, usage and health.</p>
-      <form className="search" action="/" method="get" role="search">
-        <label htmlFor="q" className="quiet" style={{ position: 'absolute', left: -9999 }}>What do you want to do?</label>
-        <input id="q" type="search" name="q" defaultValue={q} placeholder="e.g. swap a face in a 2-minute video" autoFocus />
-        <button type="submit">Search</button>
-        <div className="filters">
-          <label><input type="checkbox" name="free" value="1" defaultChecked={filters.freeOnly} /> Free tier only</label>
-          <label>Max $ per call <input type="number" name="max" step="0.0001" min="0" defaultValue={params.max ?? ''} /></label>
+      <section className="hero">
+        <div>
+          <h1>Find the right API <mark>in plain English</mark></h1>
+          <p className="quiet">Describe the job. MagicMarket searches every API.market listing and ranks it by relevance, usage and health.</p>
+          <form action="/" method="get" role="search">
+            <div className="searchbox big">
+              <label htmlFor="q" className="sr-only">What do you want to do?</label>
+              <span className="glass" aria-hidden="true">⌕</span>
+              <input id="q" type="search" name="q" defaultValue={q} placeholder="e.g. swap a face in a 2-minute video" />
+              <button type="submit" className="btn">Search</button>
+            </div>
+            <div className="filters">
+              <label><input type="checkbox" name="free" value="1" defaultChecked={filters.freeOnly} /> Free tier only</label>
+              <label>Max $ per call <input type="number" name="max" step="0.0001" min="0" defaultValue={params.max ?? ''} /></label>
+            </div>
+          </form>
         </div>
-      </form>
+        <Cover id="magicmarket" title="One search for 2,400 APIs" category="api finder" />
+      </section>
 
       {error && <p role="alert">{error}</p>}
-      {q && !error && hits.length === 0 && <p>No APIs match that yet. Try fewer or different words.</p>}
 
-      <ol className="hits">
-        {hits.map((h) => (
-          <li key={h.id}>
-            <h2><a href={`/store/${h.id}`}>{h.title}</a></h2>
-            <div className="meta">
-              <span className={`light ${h.light}`}>● {LIGHT_LABEL[h.light]}{h.activity_only && h.light !== 'unknown' ? ' (activity only)' : ''}</span>
-              <span>by {h.workspace}</span>
-              <span>{h.price}</span>
-              <span>{h.total_calls.toLocaleString('en-US')} calls</span>
-              {h.rating != null && h.review_count > 0 && <span>★ {h.rating.toFixed(1)} ({h.review_count})</span>}
-            </div>
-            <p>{h.description}</p>
-          </li>
-        ))}
-      </ol>
+      {q && !error && (
+        <>
+          <div className="results-head">
+            <h2 className="section-title">Results for “{q}”</h2>
+            <span className="quiet">{hits.length} found</span>
+          </div>
+          {hits.length === 0 && <p>No APIs match that yet. Try fewer or different words.</p>}
+          <ol className="hits">
+            {hits.map((h) => (
+              <li key={h.id} className="hit">
+                <a href={`/store/${h.id}`} tabIndex={-1} aria-hidden="true"><Cover id={h.id} title={h.title} mini /></a>
+                <div>
+                  <h2><a href={`/store/${h.id}`}>{h.title}</a></h2>
+                  <div className="meta">
+                    <span>by {h.workspace}</span>
+                    <span>{h.total_calls.toLocaleString('en-US')} calls</span>
+                    <Stars rating={h.rating} count={h.review_count} />
+                  </div>
+                  <p>{plain(h.description)}</p>
+                </div>
+                <div className="side">
+                  <span className="price-box">{h.price}</span>
+                  <LightTag light={h.light} activityOnly={h.activity_only} />
+                </div>
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+
+      {!q && <CardRow title="Most used APIs" hits={popular} />}
     </>
   );
 }

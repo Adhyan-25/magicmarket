@@ -1,7 +1,7 @@
 import type { Hit, Light } from '@/lib/search.ts';
 import { LIGHT_LABEL } from '@/lib/health.ts';
 
-const COVERS = ['#f26b3a', '#f2a7c3', '#f5d547', '#7fb08a', '#8fb7e0'];
+const COVERS = ['#ffd3c4', '#e8dcff', '#ffe0a5', '#cbe8d7', '#c9e2fc'];
 
 // Listing descriptions are Markdown; cards and covers want plain words.
 export const plain = (md: string) =>
@@ -64,13 +64,17 @@ export function CardRow({ title, hits }: { title: string; hits: Hit[] }) {
   );
 }
 
+export function SearchIcon() {
+  return <svg className="glass" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>;
+}
+
 // The small search in the header; the home page has its own with filters.
 export function SearchBox() {
   return (
-    <form className="searchbox" action="/" method="get" role="search">
+    <form className="searchbox" action="/" method="get" role="search" aria-label="Quick API search">
       <label htmlFor="q-top" className="sr-only">Search APIs</label>
-      <span className="glass" aria-hidden="true">⌕</span>
-      <input id="q-top" type="search" name="q" placeholder="search APIs" />
+      <SearchIcon />
+      <input id="q-top" type="search" name="q" placeholder="Search APIs" />
     </form>
   );
 }

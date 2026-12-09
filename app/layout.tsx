@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Courier_Prime } from 'next/font/google';
 import { SearchBox } from './ui.tsx';
 import './globals.css';
 
@@ -8,27 +7,26 @@ export const metadata = {
   description: 'Search API.market listings by what you want to do, ranked by relevance, usage and health. Unofficial prototype.',
 };
 
-const mono = Courier_Prime({ weight: ['400', '700'], subsets: ['latin'], variable: '--font-mono' });
-
 const REPO = 'https://github.com/anshika-sharma-ya/magicmarket';
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en" className={mono.variable}>
+    <html lang="en">
       <body>
+        <a className="skip" href="#main">Skip to content</a>
         <div className="frame">
           <header className="top">
-            <a href="/" className="logo" aria-label="MagicMarket home"><span>MAGIC</span><span>MARKET</span></a>
-            <nav className="nav">
+            <a href="/" className="logo" aria-label="MagicMarket home"><span className="brand-icon" aria-hidden="true">M</span><span>MagicMarket</span></a>
+            <nav className="nav" aria-label="Main navigation">
               <a href="/">Search</a>
               <a href={`${REPO}/blob/main/docs/ARCHITECTURE.md`}>How it works</a>
               <a href={`${REPO}#use-it-from-an-ai-agent`}>For agents (MCP)</a>
             </nav>
             <div className="top-search"><SearchBox /></div>
           </header>
-          <main>{children}</main>
+          <main id="main">{children}</main>
           <footer className="foot">
-            <a href="/" className="logo small" aria-label="MagicMarket home"><span>MAGIC</span><span>MARKET</span></a>
+            <a href="/" className="logo small" aria-label="MagicMarket home"><span className="brand-icon" aria-hidden="true">M</span><span>MagicMarket</span></a>
             <div>
               <a href="/">Search</a><br />
               <a href={`${REPO}/blob/main/docs/ARCHITECTURE.md`}>How it works</a><br />

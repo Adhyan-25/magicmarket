@@ -80,13 +80,36 @@ export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
     order by score desc
     limit ${limit}`;
 
-  return rows.map(({ plans, ...r }) => ({
+  return rows.map(toHit);
+}
+
+function toHit({ plans, ...r }: Omit<Hit, 'price' | 'url' | 'free_calls'> & { plans: PlanRow[] }): Hit {
+  return {
     ...r,
     total_calls: Number(r.total_calls),
     price: priceSummary(plans),
     free_calls: Math.max(0, ...plans.filter((p) => Number(p.monthly_usd) === 0).map((p) => Number(p.included_calls))),
     url: listingUrl(r.id),
-  }));
+  };
+}
+
+// Most-used listings, optionally sharing a category with one listing: the home page's popular row and
+// the API page's recommended row. Red listings are left out.
+export async function related({ categories = [], exclude = '', limit = 4 }: { categories?: string[]; exclude?: string; limit?: number }): Promise<Hit[]> {
+  const rows = await sql<(Omit<Hit, 'price' | 'url' | 'free_calls'> & { plans: PlanRow[] })[]>`
+    select l.id, l.title, l.workspace, left(l.description, 300) as description, l.categories,
+           l.rating, l.review_count, l.total_calls,
+           coalesce(h.light, 'unknown') as light, coalesce(h.activity_only, true) as activity_only, 0::float8 as score,
+           coalesce((select json_agg(json_build_object('monthly_usd', p.monthly_usd, 'included_calls', p.included_calls,
+                                                       'per_call_usd', p.per_call_usd))
+                     from plans p where p.listing_id = l.id), '[]') as plans
+    from listings l left join listing_health h on h.listing_id = l.id
+    where l.id <> ${exclude}
+      and (cardinality(${categories}::text[]) = 0 or l.categories && ${categories}::text[])
+      and coalesce(h.light, 'unknown') <> 'red'
+    order by l.total_calls desc
+    limit ${limit}`;
+  return rows.map(toHit);
 }
 
 export async function getListing(id: string) {

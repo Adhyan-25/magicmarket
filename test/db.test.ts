@@ -12,7 +12,7 @@ if (url) {
 
 const { sql } = await import('../lib/db.ts');
 const { saveListing } = await import('../lib/save.ts');
-const { search, getListing } = await import('../lib/search.ts');
+const { search, getListing, related } = await import('../lib/search.ts');
 
 const listing = (id: string, title: string, description: string, total_calls: number) => {
   const [workspace, slug] = id.split('/');
@@ -64,4 +64,9 @@ test('saving again replaces plans and keeps one snapshot per day', { skip }, asy
   assert.equal(l!.total_calls, 1100);
   const [{ n }] = await sql`select count(*)::int as n from activity_snapshots where listing_id = 'free/flights'`;
   assert.equal(n, 2);
+});
+
+test('related lists most-used listings, skipping red ones and the listing itself', { skip }, async () => {
+  assert.deepEqual((await related({ limit: 5 })).map((h) => h.id), ['free/flights', 'paid/faceswap']);
+  assert.deepEqual((await related({ categories: ['test'], exclude: 'free/flights' })).map((h) => h.id), ['paid/faceswap']);
 });

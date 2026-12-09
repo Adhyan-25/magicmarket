@@ -18,13 +18,9 @@ Unofficial prototype, not affiliated with API.market.
 
 [![Searching "convert a word document to pdf" on MagicMarket](docs/screenshots/search.png)](https://magicmarket-app.vercel.app/?q=convert+a+word+document+to+pdf)
 
-<p align="center">
-  <img src="docs/screenshots/mobile.png" alt="The PDF search on a phone" width="260">
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/mobile-free-tier.png" alt="Free-tier search for throwaway email checkers on a phone" width="260">
-</p>
+![Free tier only: searching for a throwaway email checker](docs/screenshots/free-tier.png)
 
-<sub>Real results from the live site for "convert a word document to pdf" and, on the right phone, "check if an email address is a throwaway" with Free tier only (crawled 2026-12-09). Health lights read "Not enough data yet" until two daily snapshots exist.</sub>
+<sub>Real results from the live site for "convert a word document to pdf" and "check if an email address is a throwaway" with Free tier only (crawled 2026-12-09). Health lights read "Not enough data yet" until two daily snapshots exist.</sub>
 
 The same search from an AI agent:
 

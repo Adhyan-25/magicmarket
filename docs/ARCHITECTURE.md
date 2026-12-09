@@ -1,0 +1,75 @@
+# MagicMarket architecture
+
+MagicMarket is a search and health layer over API.market's public catalog. Describe a job in plain English and get the right API back, ranked by relevance, activity and health, on the website or as a tool inside an AI agent (MCP).
+
+Unofficial prototype, not affiliated with API.market.
+
+## System
+
+```
+API.market pages ──► Crawler (nightly) ──► Embedder ──┐
+status.api.market ─► Prober (hourly) ◄──► API.market gateway
+                                                      ▼
+                                   Postgres + pgvector (Neon)
+                                                      ▼
+                     Next.js on Vercel: website + MCP server (/mcp)
+                                 ▲                         ▲
+                       people in a browser          AI agents
+```
+
+Data flows one way. The database is the only shared state; the website and the MCP server only read it, and both call the same `search()` function.
+
+## Layout
+
+| Path | What |
+| --- | --- |
+| `app/` | Next.js pages and routes: search page, listing page, `/api/search`, `/badge/...svg`, `/mcp` |
+| `lib/` | Shared code: `db`, `apimarket` (gateway client), `parse` (product page → rows), `search`, `health` |
+| `scripts/` | Jobs run by GitHub Actions: `crawl`, `embed`, `probe`, `eval` |
+| `db/schema.sql` | Tables, indexes and health views |
+| `eval/queries.json` | Labelled queries for measuring search quality |
+| `.github/workflows/` | `jobs.yml` (crawl, embed, probe on a schedule), `ci.yml` (typecheck and tests) |
+
+## Data source
+
+- `sitemap.xml` lists about 2,400 product pages at `/store/<workspace>/<product>`.
+- `robots.txt` allows them, blocks `/api/`, `/seller/`, `/account/`, and asks for `Crawl-delay: 1`. The crawler waits 1 s between requests.
+- Each page embeds its data in `__NEXT_DATA__`: title, description, categories, tags, reviews, pricing plans with endpoints, and analytics (total calls, subscribers).
+- The same data includes each listing's total revenue. MagicMarket never stores it.
+
+## Data model
+
+| Table | One row per |
+| --- | --- |
+| `listings` | product page, with full-text `tsvector` and `embedding vector(384)` |
+| `endpoints` | endpoint of a listing |
+| `plans` | pricing plan: monthly price, included calls, price per extra call |
+| `activity_snapshots` | listing per day: total calls, subscribers |
+| `probe_targets` | endpoint we call to check health |
+| `probes` | one probe run: status, latency, ok |
+
+## Search
+
+1. Postgres full-text search and pgvector nearest neighbours, merged with reciprocal rank fusion.
+2. Filters first: free tier only, max price per call, category.
+3. Small boosts for calls (log), rating and health. Red health is pushed down, never removed.
+4. If the embedding call fails, search falls back to full-text only.
+
+Embeddings come from the Text2Embed API on API.market (`/v1/embeddings`, 384 dimensions), so the whole project runs on one API.market key.
+
+## Health
+
+| Signal | Covers | Green | Amber | Red |
+| --- | --- | --- | --- | --- |
+| Activity | every listing | calls grew in the last 7 days | no growth for 7 to 30 days | no growth for 30+ days |
+| Probe | listings in `probe_targets` | 99%+ ok over 7 days | 95 to 99% | under 95% |
+
+A listing without probes says "activity only". Thresholds are starting guesses.
+
+## Configuration
+
+| Variable | Used by |
+| --- | --- |
+| `DATABASE_URL` | everything |
+| `API_MARKET_KEY` | embedder, search, prober |
+| `PROBE_DAILY_CALL_CAP` | prober (default 200 calls a day, about $5 a month at typical prices) |

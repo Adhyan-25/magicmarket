@@ -1,0 +1,23 @@
+:root { --ink: #16181d; --quiet: #5c6370; --line: #e3e5ea; --accent: #4f46e5; --green: #15803d; --amber: #b45309; --red: #b91c1c; --grey: #6b7280; }
+@media (prefers-color-scheme: dark) { :root { --ink: #e8eaef; --quiet: #9aa1ad; --line: #2c3038; --accent: #818cf8; } body { background: #111317; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, sans-serif; color: var(--ink); }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 64px; }
+a { color: var(--accent); }
+.top { display: flex; gap: 16px; align-items: baseline; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.brand { font-weight: 700; font-size: 20px; text-decoration: none; color: var(--ink); }
+.note, .quiet { color: var(--quiet); font-size: 14px; }
+form.search { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 24px; }
+form.search input[type=search] { flex: 1 1 360px; padding: 10px 12px; font-size: 16px; border: 1px solid var(--line); border-radius: 8px; background: transparent; color: inherit; }
+form.search button { padding: 10px 18px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font-size: 16px; cursor: pointer; }
+form.search .filters { display: flex; gap: 16px; align-items: center; flex-basis: 100%; font-size: 14px; color: var(--quiet); }
+form.search .filters input[type=number] { width: 90px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: inherit; }
+ol.hits { list-style: none; padding: 0; margin: 0; }
+ol.hits li { padding: 16px 0; border-bottom: 1px solid var(--line); }
+ol.hits h2 { font-size: 18px; margin: 0 0 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--quiet); }
+.light { font-weight: 600; }
+.light.green { color: var(--green); } .light.amber { color: var(--amber); } .light.red { color: var(--red); } .light.unknown { color: var(--grey); }
+table { border-collapse: collapse; width: 100%; font-size: 14px; margin: 8px 0 24px; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+code { font-size: 13px; }

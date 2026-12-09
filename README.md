@@ -33,6 +33,10 @@ For example, in Claude Code: `claude mcp add magicmarket --transport http https:
 
 ## Deploy
 
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fanshika-sharma-ya%2Fmagicmarket&env=DATABASE_URL,API_MARKET_KEY&envDescription=Neon%20connection%20string%20and%20your%20API.market%20key&project-name=magicmarket)
+
+The button does step 2 for you; steps 1 and 3 are still needed. Optional: set `EMBED_DAILY_CAP` to change the daily limit on paid query embeddings (default 2000).
+
 1. Create a Neon Postgres database and copy its connection string.
 2. Import this repo in Vercel and set `DATABASE_URL` and `API_MARKET_KEY` as environment variables.
 3. In GitHub, add the same two values under Settings → Secrets and variables → Actions. The `jobs` workflow then crawls nightly and probes hourly. Run it once by hand from the Actions tab to fill the database.

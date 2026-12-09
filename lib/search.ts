@@ -49,7 +49,8 @@ export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
     ),
     fts as (
       select id, row_number() over (order by ts_rank_cd(search_tsv, wq) desc) as r
-      from cand, websearch_to_tsquery('english', ${query}) wq
+      -- any word may match (OR), ranking rewards matching more of them; plain AND misses natural-language queries
+      from cand, (select regexp_replace(websearch_to_tsquery('english', ${query})::text, ' & (?!!)', ' | ', 'g')::tsquery as wq) w
       where search_tsv @@ wq
       order by r limit 50
     ),
@@ -60,14 +61,15 @@ export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
       order by embedding <=> ${vec}::vector limit 50
     ),
     fused as (
-      select id, sum(1.0 / (60 + r)) as rrf from (select * from fts union all select * from vec) u group by id
+      -- k = 10 (not the usual 60) keeps the gap between ranks larger than the small boosts below
+      select id, sum(1.0 / (10 + r)) as rrf from (select * from fts union all select * from vec) u group by id
     )
     select l.id, l.title, l.workspace, left(l.description, 300) as description, l.categories,
            l.rating, l.review_count, l.total_calls,
            coalesce(h.light, 'unknown') as light, coalesce(h.activity_only, true) as activity_only,
            (f.rrf
-             * (1 + 0.02 * ln(1 + l.total_calls))
-             * (1 + 0.02 * coalesce(l.rating, 0) * least(l.review_count, 10) / 10.0)
+             * (1 + 0.005 * ln(1 + l.total_calls))
+             * (1 + 0.01 * coalesce(l.rating, 0) * least(l.review_count, 10) / 10.0)
              * case h.light when 'red' then 0.5 when 'amber' then 0.85 else 1 end)::float8 as score,
            coalesce((select json_agg(json_build_object('monthly_usd', p.monthly_usd, 'included_calls', p.included_calls,
                                                        'per_call_usd', p.per_call_usd))

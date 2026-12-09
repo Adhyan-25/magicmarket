@@ -1,6 +1,9 @@
 -- Idempotent: scripts/migrate.ts runs this file on every deploy.
 create extension if not exists vector;
 
+-- array_to_string is only STABLE, which a generated column refuses; joining text with a space is safe to mark IMMUTABLE.
+create or replace function words(text[]) returns text language sql immutable as $$ select array_to_string($1, ' ') $$;
+
 create table if not exists listings (
   id           text primary key,            -- "<workspace>/<product>", same as the api.market URL path
   workspace    text not null,
@@ -18,7 +21,7 @@ create table if not exists listings (
   embedding    vector(384),
   search_tsv   tsvector generated always as (
     setweight(to_tsvector('english', title), 'A') ||
-    setweight(to_tsvector('english', array_to_string(tags, ' ') || ' ' || array_to_string(categories, ' ')), 'B') ||
+    setweight(to_tsvector('english', words(tags) || ' ' || words(categories)), 'B') ||
     setweight(to_tsvector('english', description), 'C')
   ) stored,
   crawled_at   timestamptz not null default now()

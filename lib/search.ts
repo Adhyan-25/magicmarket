@@ -1,0 +1,112 @@
+import { sql } from './db.ts';
+import { embed, toVector } from './apimarket.ts';
+
+export type Filters = { freeOnly?: boolean; maxPerCallUsd?: number; category?: string; limit?: number };
+export type Light = 'green' | 'amber' | 'red' | 'unknown';
+export type Hit = {
+  id: string; title: string; workspace: string; description: string; categories: string[];
+  rating: number | null; review_count: number; total_calls: number;
+  light: Light; activity_only: boolean; price: string; free_calls: number; url: string; score: number;
+};
+type PlanRow = { monthly_usd: number | string; included_calls: number | string; per_call_usd: number | string | null };
+
+export const listingUrl = (id: string) => `https://api.market/store/${id}`;
+
+// One line a person or an agent can compare: free calls, then cheapest per-call or monthly price.
+export function priceSummary(plans: PlanRow[]): string {
+  const free = plans.filter((p) => Number(p.monthly_usd) === 0 && Number(p.included_calls) > 0);
+  const perCall = plans.filter((p) => Number(p.monthly_usd) === 0 && p.per_call_usd != null).map((p) => Number(p.per_call_usd));
+  const monthly = plans.filter((p) => Number(p.monthly_usd) > 0).map((p) => Number(p.monthly_usd));
+  const parts: string[] = [];
+  if (free.length) parts.push(`${Math.max(...free.map((p) => Number(p.included_calls))).toLocaleString('en-US')} free calls`);
+  if (perCall.length) parts.push(`$${Math.min(...perCall)} per call`);
+  if (monthly.length) parts.push(`from $${Math.min(...monthly)}/month`);
+  return parts.join(' · ') || 'see listing';
+}
+
+// Hybrid search: full-text and vector candidates (top 50 each) merged by reciprocal rank fusion,
+// then nudged by usage, rating and health. Falls back to full-text alone if embedding fails.
+export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
+  const query = q.trim();
+  if (!query) return [];
+  let vec: string | null = null;
+  try {
+    vec = toVector((await embed([query]))[0]);
+  } catch (e) {
+    console.warn(`search: embedding unavailable, using full-text only: ${(e as Error).message}`);
+  }
+  const limit = Math.min(Math.max(f.limit ?? 10, 1), 50);
+  const freeOnly = !!f.freeOnly;
+  const maxPrice = f.maxPerCallUsd ?? null;
+  const category = f.category || null;
+
+  const rows = await sql<(Omit<Hit, 'price' | 'url' | 'free_calls'> & { plans: PlanRow[] })[]>`
+    with cand as (
+      select l.* from listings l
+      where (${category}::text is null or ${category} = any(l.categories))
+        and (not ${freeOnly} or exists (select 1 from plans p where p.listing_id = l.id and p.monthly_usd = 0 and p.included_calls > 0))
+        and (${maxPrice}::numeric is null or exists (select 1 from plans p where p.listing_id = l.id and p.per_call_usd <= ${maxPrice}))
+    ),
+    fts as (
+      select id, row_number() over (order by ts_rank_cd(search_tsv, wq) desc) as r
+      from cand, websearch_to_tsquery('english', ${query}) wq
+      where search_tsv @@ wq
+      order by r limit 50
+    ),
+    vec as (
+      select id, row_number() over (order by embedding <=> ${vec}::vector) as r
+      from cand
+      where ${vec}::vector is not null and embedding is not null
+      order by embedding <=> ${vec}::vector limit 50
+    ),
+    fused as (
+      select id, sum(1.0 / (60 + r)) as rrf from (select * from fts union all select * from vec) u group by id
+    )
+    select l.id, l.title, l.workspace, left(l.description, 300) as description, l.categories,
+           l.rating, l.review_count, l.total_calls,
+           coalesce(h.light, 'unknown') as light, coalesce(h.activity_only, true) as activity_only,
+           (f.rrf
+             * (1 + 0.02 * ln(1 + l.total_calls))
+             * (1 + 0.02 * coalesce(l.rating, 0) * least(l.review_count, 10) / 10.0)
+             * case h.light when 'red' then 0.5 when 'amber' then 0.85 else 1 end)::float8 as score,
+           coalesce((select json_agg(json_build_object('monthly_usd', p.monthly_usd, 'included_calls', p.included_calls,
+                                                       'per_call_usd', p.per_call_usd))
+                     from plans p where p.listing_id = l.id), '[]') as plans
+    from fused f
+    join listings l on l.id = f.id
+    left join listing_health h on h.listing_id = l.id
+    order by score desc
+    limit ${limit}`;
+
+  return rows.map(({ plans, ...r }) => ({
+    ...r,
+    total_calls: Number(r.total_calls),
+    price: priceSummary(plans),
+    free_calls: Math.max(0, ...plans.filter((p) => Number(p.monthly_usd) === 0).map((p) => Number(p.included_calls))),
+    url: listingUrl(r.id),
+  }));
+}
+
+export async function getListing(id: string) {
+  const [l] = await sql`
+    select l.id, l.title, l.workspace, l.description, l.categories, l.tags, l.rating, l.review_count,
+           l.total_calls, l.subscribers, l.crawled_at,
+           coalesce(h.light, 'unknown') as light, coalesce(h.activity_only, true) as activity_only,
+           h.last_growth, h.probe_runs, h.success_rate, h.median_ms
+    from listings l left join listing_health h on h.listing_id = l.id
+    where l.id = ${id}`;
+  if (!l) return null;
+  const plans = await sql<(PlanRow & { name: string })[]>`
+    select name, monthly_usd, included_calls, per_call_usd from plans where listing_id = ${id} order by monthly_usd, name`;
+  const endpoints = await sql<{ method: string; path: string }[]>`
+    select method, path from endpoints where listing_id = ${id} order by path, method`;
+  return {
+    id: l.id as string, title: l.title as string, workspace: l.workspace as string, description: l.description as string,
+    categories: l.categories as string[], tags: l.tags as string[], rating: l.rating as number | null,
+    review_count: l.review_count as number, total_calls: Number(l.total_calls), subscribers: l.subscribers as number,
+    crawled_at: l.crawled_at as Date, light: l.light as Light, activity_only: l.activity_only as boolean,
+    last_growth: l.last_growth as Date | null, probe_runs: l.probe_runs as number | null,
+    success_rate: l.success_rate as number | null, median_ms: l.median_ms as number | null,
+    plans: [...plans], endpoints: [...endpoints], price: priceSummary([...plans]), url: listingUrl(id),
+  };
+}

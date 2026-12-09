@@ -1,0 +1,67 @@
+// Runs only when TEST_DATABASE_URL is set. It WIPES that database's public schema, so point it at a throwaway database.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const url = process.env.TEST_DATABASE_URL;
+const skip = !url && 'TEST_DATABASE_URL not set';
+if (url) {
+  process.env.DATABASE_URL = url;
+  delete process.env.API_MARKET_KEY; // search must fall back to full-text without a key
+}
+
+const { sql } = await import('../lib/db.ts');
+const { saveListing } = await import('../lib/save.ts');
+const { search, getListing } = await import('../lib/search.ts');
+
+const listing = (id: string, title: string, description: string, total_calls: number) => {
+  const [workspace, slug] = id.split('/');
+  return {
+    listing: { id, workspace, slug, title, description, categories: ['test'], tags: [], rating: null, review_count: 0,
+      total_calls, subscribers: 1, text_hash: id },
+    plans: [{ name: 'Basic', monthly_usd: 0, included_calls: id.startsWith('free') ? 100 : 0, per_call_usd: 0.01 }],
+    endpoints: [{ method: 'GET', path: '/x' }],
+  };
+};
+
+before(async () => {
+  if (!url) return;
+  await sql.unsafe('drop schema public cascade; create schema public;');
+  await sql.unsafe(readFileSync(new URL('../db/schema.sql', import.meta.url), 'utf8'));
+  await saveListing(listing('free/flights', 'Flight status API', 'Live flight status by flight number', 1000));
+  await saveListing(listing('paid/faceswap', 'Face swap video API', 'Swap faces in videos up to 4 minutes', 50));
+  await saveListing(listing('paid/stale', 'Old flight tracker', 'Flight tracking that nobody uses', 10));
+  // History: flights grew yesterday; stale has not grown for 40 days.
+  await sql`insert into activity_snapshots values ('free/flights', current_date - 1, 900, 1)`;
+  await sql`insert into activity_snapshots values ('paid/stale', current_date - 40, 10, 1)`;
+});
+after(() => sql.end());
+
+test('full-text search finds the right API without an embedding key', { skip }, async () => {
+  const hits = await search('flight status by number');
+  assert.equal(hits[0].id, 'free/flights');
+  assert.ok(!hits.some((h) => h.id === 'paid/faceswap'));
+});
+
+test('health lights come from activity history', { skip }, async () => {
+  const hits = await search('flight');
+  const light = Object.fromEntries(hits.map((h) => [h.id, h.light]));
+  assert.equal(light['free/flights'], 'green');
+  assert.equal(light['paid/stale'], 'red');
+  assert.equal((await search('face swap'))[0].light, 'unknown'); // one snapshot only
+});
+
+test('red listings rank below healthy ones and filters apply', { skip }, async () => {
+  assert.deepEqual((await search('flight')).map((h) => h.id), ['free/flights', 'paid/stale']);
+  assert.deepEqual((await search('flight', { freeOnly: true })).map((h) => h.id), ['free/flights']);
+  assert.deepEqual(await search('flight', { maxPerCallUsd: 0.001 }), []);
+});
+
+test('saving again replaces plans and keeps one snapshot per day', { skip }, async () => {
+  await saveListing(listing('free/flights', 'Flight status API', 'Live flight status by flight number', 1100));
+  const l = await getListing('free/flights');
+  assert.equal(l!.plans.length, 1);
+  assert.equal(l!.total_calls, 1100);
+  const [{ n }] = await sql`select count(*)::int as n from activity_snapshots where listing_id = 'free/flights'`;
+  assert.equal(n, 2);
+});

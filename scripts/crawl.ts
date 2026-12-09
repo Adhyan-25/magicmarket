@@ -2,6 +2,7 @@
 // Usage: tsx scripts/crawl.ts [limit]
 import { sql } from '../lib/db.ts';
 import { parseProductPage, productUrls } from '../lib/parse.ts';
+import { saveListing } from '../lib/save.ts';
 
 const UA = 'magicmarket-crawler (+https://github.com/anshika-sharma-ya/magicmarket)';
 const DELAY_MS = 1000; // robots.txt asks for Crawl-delay: 1
@@ -20,29 +21,7 @@ for (const url of urls) {
     const r = await fetch(url, { headers: { 'user-agent': UA }, signal: AbortSignal.timeout(30_000) });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const parsed = parseProductPage(await r.text());
-    if (!parsed) { skipped++; continue; }
-    const { listing: l, plans, endpoints } = parsed;
-    await sql.begin(async (tx) => {
-      await tx`
-        insert into listings (id, workspace, slug, title, description, categories, tags, rating, review_count,
-                              total_calls, subscribers, text_hash, crawled_at)
-        values (${l.id}, ${l.workspace}, ${l.slug}, ${l.title}, ${l.description}, ${l.categories}, ${l.tags},
-                ${l.rating}, ${l.review_count}, ${l.total_calls}, ${l.subscribers}, ${l.text_hash}, now())
-        on conflict (id) do update set
-          title = excluded.title, description = excluded.description, categories = excluded.categories,
-          tags = excluded.tags, rating = excluded.rating, review_count = excluded.review_count,
-          total_calls = excluded.total_calls, subscribers = excluded.subscribers,
-          text_hash = excluded.text_hash, crawled_at = now()`;
-      await tx`delete from plans where listing_id = ${l.id}`;
-      await tx`delete from endpoints where listing_id = ${l.id}`;
-      if (plans.length) await tx`insert into plans ${tx(plans.map((p) => ({ listing_id: l.id, ...p })))} on conflict do nothing`;
-      if (endpoints.length) await tx`insert into endpoints ${tx(endpoints.map((e) => ({ listing_id: l.id, ...e })))}`;
-      await tx`
-        insert into activity_snapshots (listing_id, total_calls, subscribers)
-        values (${l.id}, ${l.total_calls}, ${l.subscribers})
-        on conflict (listing_id, day) do update set total_calls = excluded.total_calls, subscribers = excluded.subscribers`;
-    });
-    saved++;
+    if (parsed) { await saveListing(parsed); saved++; } else skipped++;
   } catch (e) {
     failed++;
     console.warn(`failed ${url}: ${(e as Error).message}`);

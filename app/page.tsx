@@ -1,6 +1,6 @@
 import { search, related, topCategories, type Hit } from '@/lib/search.ts';
 import { parseFilters } from '@/lib/filters.ts';
-import { Cover, CardRow, LightTag, SearchBox, Stars, plain } from './ui.tsx';
+import { Cover, CardRow, LightTag, Stars, plain } from './ui.tsx';
 
 export const dynamic = 'force-dynamic';
 

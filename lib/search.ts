@@ -9,6 +9,7 @@ export type Hit = {
   light: Light; activity_only: boolean; price: string; free_calls: number; url: string; score: number;
 };
 type PlanRow = { monthly_usd: number | string; included_calls: number | string; per_call_usd: number | string | null };
+type HitRow = Omit<Hit, 'price' | 'url' | 'free_calls'> & { plans: PlanRow[] };
 
 export const listingUrl = (id: string) => `https://api.market/store/${id}`;
 
@@ -58,7 +59,7 @@ export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
   const maxPrice = f.maxPerCallUsd ?? null;
   const category = f.category || null;
 
-  const rows = await sql<(Omit<Hit, 'price' | 'url' | 'free_calls'> & { plans: PlanRow[] })[]>`
+  const rows = await sql<HitRow[]>`
     with cand as (
       select l.* from listings l
       where (${category}::text is null or ${category} = any(l.categories))
@@ -101,7 +102,7 @@ export async function search(q: string, f: Filters = {}): Promise<Hit[]> {
   return rows.map(toHit);
 }
 
-function toHit({ plans, ...r }: Omit<Hit, 'price' | 'url' | 'free_calls'> & { plans: PlanRow[] }): Hit {
+function toHit({ plans, ...r }: HitRow): Hit {
   return {
     ...r,
     total_calls: Number(r.total_calls),
@@ -114,7 +115,7 @@ function toHit({ plans, ...r }: Omit<Hit, 'price' | 'url' | 'free_calls'> & { pl
 // Most-used listings, optionally sharing a category with one listing: the home page's popular row and
 // the API page's recommended row. Red listings are left out.
 export async function related({ categories = [], exclude = '', limit = 4 }: { categories?: string[]; exclude?: string; limit?: number }): Promise<Hit[]> {
-  const rows = await sql<(Omit<Hit, 'price' | 'url' | 'free_calls'> & { plans: PlanRow[] })[]>`
+  const rows = await sql<HitRow[]>`
     select l.id, l.title, l.workspace, left(l.description, 300) as description, l.categories,
            l.rating, l.review_count, l.total_calls,
            coalesce(h.light, 'unknown') as light, coalesce(h.activity_only, true) as activity_only, 0::float8 as score,
@@ -158,6 +159,6 @@ export async function getListing(id: string) {
     last_growth: l.last_growth as Date | null, probe_runs: l.probe_runs as number | null,
     success_rate: l.success_rate as number | null, median_ms: l.median_ms as number | null,
     status_up_24h: l.status_up_24h == null ? null : Number(l.status_up_24h),
-    plans: [...plans], endpoints: [...endpoints], price: priceSummary([...plans]), url: listingUrl(id),
+    plans: [...plans], endpoints: [...endpoints], price: priceSummary(plans), url: listingUrl(id),
   };
 }
